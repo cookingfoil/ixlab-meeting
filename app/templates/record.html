@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}녹음{% endblock %}
+{% block content %}
+<div class="recorder card" id="recorder">
+  <div class="setup" id="setup">
+    <h1>미팅 녹음</h1>
+    {% if me.role == 'prof' %}
+    <label class="lbl">참석 학생</label>
+    <div class="pick">
+      {% for s in students %}
+      <label class="pickchip"><input type="checkbox" name="p" value="{{ s.id }}" {{ 'checked' if preselect == s.id }}><span>{{ s.name }}</span></label>
+      {% endfor %}
+    </div>
+    {% else %}
+    <input type="hidden" name="p" value="{{ me.id }}">
+    {% endif %}
+    <label class="lbl" for="memo">메모 <span class="muted small">(선택 · 요약할 때 참고해요)</span></label>
+    <input id="memo" placeholder="예: CHI 실험 설계, pilot 결과 리뷰">
+  </div>
+
+  <div class="stage">
+    <div class="timer" id="timer">00:00</div>
+    <canvas id="meter" width="600" height="56" aria-hidden="true"></canvas>
+    <div class="controls">
+      <button class="bigrec" id="btnStart" type="button"><span class="dot"></span>녹음 시작</button>
+      <button class="btn" id="btnPause" type="button" hidden>일시정지</button>
+      <button class="btn primary" id="btnStop" type="button" hidden>녹음 끝내고 정리하기</button>
+    </div>
+    <p class="small muted" id="recStatus">마이크 권한을 허용해 주세요. 녹음은 10초마다 서버에 저장돼서 중간에 창이 닫혀도 그때까지는 남아요.</p>
+  </div>
+
+  <details class="upload">
+    <summary>녹음 파일이 이미 있으면 올리기</summary>
+    <form id="uploadForm">
+      <input type="file" id="file" accept="audio/*,video/*" required>
+      <button class="btn">올리고 정리하기</button>
+      <span class="small muted" id="upStatus"></span>
+    </form>
+  </details>
+</div>
+<p class="small muted center">휴대폰으로 녹음할 때는 화면을 켜 둔 채로 두세요. 화면이 꺼지면 브라우저가 녹음을 멈출 수 있어요.</p>
+{% endblock %}
+{% block scripts %}<script src="/static/recorder.js"></script>{% endblock %}

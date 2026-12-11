@@ -1,0 +1,9 @@
+{$DOMAIN} {
+	request_body {
+		max_size 2GB
+	}
+	# 봇 전용 내부 API는 외부에서 막기 (봇은 도커 내부망으로 직접 접근)
+	@botapi path /api/bot/*
+	respond @botapi 404
+	reverse_proxy app:8000
+}

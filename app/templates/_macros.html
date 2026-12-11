@@ -1,0 +1,51 @@
+{% macro due_badge(t) %}
+  {%- if t.due_date -%}
+    {%- set d = (t.due_date|days_left) -%}
+    <span class="due {{ 'over' if d < 0 else ('soon' if d <= 2 else '') }}">{{ t.due or t.due_date }} · {{ '마감 지남' if d < 0 else ('오늘' if d == 0 else 'D-' ~ d) }}</span>
+  {%- elif t.due -%}<span class="due">~ {{ t.due }}</span>{%- endif -%}
+{% endmacro %}
+
+{% macro todo_item(t, show_meeting=false, show_assignee=true, editable=false, assignable=[], show_requester=true) %}
+<li class="todo {{ 'done' if t.done }}" data-id="{{ t.id }}">
+  <label class="check"><input type="checkbox" {{ 'checked' if t.done }} onchange="toggleTodo({{ t.id }}, this)"><span></span></label>
+  <div class="todo-body">
+    <div class="todo-task">{{ t.task }}</div>
+    <div class="todo-meta">
+      {% if show_assignee %}<span class="chip {{ 'chip-none' if not t.assignee_name }}">{{ t.assignee_name or '담당 미정' }}</span>{% endif %}
+      {% if show_requester and t.requester_name %}<span class="chip chip-req">{{ t.requester_name }} 요청</span>{% endif %}
+      {{ due_badge(t) }}
+      {% if t.source_url %}<a class="muted" href="{{ t.source_url }}" target="_blank" rel="noopener">디스코드 원문 ↗</a>{% endif %}
+      {% if show_meeting and t.meeting_id %}<a class="muted" href="/meetings/{{ t.meeting_id }}#todos">{{ t.meeting_date|date }} · {{ t.meeting_title or '미팅' }}</a>{% endif %}
+    </div>
+    {% if t.original_text %}<div class="quote">“{{ t.original_text|truncate(140) }}”</div>{% endif %}
+  </div>
+  {% if editable %}<button type="button" class="icon" title="편집" onclick="const e=document.getElementById('edit-{{ t.id }}'); e.hidden=!e.hidden">✎</button>{% endif %}
+</li>
+{% if editable %}
+<li class="todo-edit" hidden id="edit-{{ t.id }}">
+  <form method="post" action="/todos/{{ t.id }}/edit" class="inline">
+    <input name="task" value="{{ t.task }}" required>
+    <select name="assignee"><option value="">담당 미정</option>
+      {% for p in assignable %}<option value="{{ p.id }}" {{ 'selected' if p.id == t.assignee_id }}>{{ p.name }}</option>{% endfor %}
+    </select>
+    <input name="due" value="{{ t.due or '' }}" placeholder="기한 (12/20)">
+    <button class="btn small">저장</button>
+  </form>
+  <form method="post" action="/todos/{{ t.id }}/delete" onsubmit="return confirm('이 할 일을 지울까요?')"><button class="btn small danger">삭제</button></form>
+</li>
+{% endif %}
+{% endmacro %}
+
+{% macro meeting_row(m, parts=None) %}
+<a class="mrow" href="/meetings/{{ m.id }}">
+  <div class="mdate"><b>{{ m.started_at[5:10]|replace('-', '.') }}</b><span>{{ m.started_at[:4] }}</span></div>
+  <div class="mmain">
+    <div class="mtitle">{{ m.title or (m.memo if m.memo else '제목 없는 미팅') }}</div>
+    <div class="mmeta">
+      {% if parts %}{% for p in parts %}<span class="chip">{{ p.name }}</span>{% endfor %}{% endif %}
+      {% if m.duration %}<span class="muted">{{ m.duration|mins }}</span>{% endif %}
+    </div>
+  </div>
+  {% if m.status != 'done' %}<span class="status s-{{ m.status }}">{{ STATUS_KO[m.status] }}</span>{% endif %}
+</a>
+{% endmacro %}

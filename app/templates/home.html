@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_macros.html" import todo_item, meeting_row %}
+{% block title %}홈{% endblock %}
+{% block content %}
+{% if me.role == 'prof' %}
+<div class="cols">
+  <section>
+    <h2>내 할 일 <span class="count">{{ mine|length }}</span></h2>
+    <p class="small muted sub">학생들이 디스코드에서 부탁한 일, 미팅에서 내가 맡은 일</p>
+    {% if mine %}
+    <ul class="todos">{% for t in mine %}{{ todo_item(t, show_meeting=true, show_assignee=false, editable=true, assignable=[me]) }}{% endfor %}</ul>
+    {% else %}<div class="empty">밀린 일이 없어요 🎉</div>{% endif %}
+    <form method="post" action="/todos" class="inline addtodo">
+      <input name="task" placeholder="+ 내 할 일 추가" required>
+      <input name="due" placeholder="기한 (12/20)">
+      <button class="btn small">추가</button>
+    </form>
+  </section>
+  <section>
+    <h2>최근 미팅</h2>
+    {% if meetings %}
+    <div class="mlist">{% for m in meetings %}{{ meeting_row(m) }}{% endfor %}</div>
+    <a class="more" href="/meetings">전체 보기 →</a>
+    {% else %}<div class="empty">아직 미팅이 없어요. 오른쪽 위 <b>녹음 시작</b>으로 첫 미팅을 남겨 보세요.</div>{% endif %}
+  </section>
+</div>
+
+<h2 class="spaced">학생별 현황</h2>
+<div class="board">
+  {% for b in board %}
+  <div class="card student">
+    <div class="student-head">
+      <a href="/meetings?student={{ b.s.id }}" class="sname">{{ b.s.name }}</a>
+      <a class="btn small rec ghost" href="/meetings/new?student={{ b.s.id }}" title="{{ b.s.name }} 미팅 녹음"><span class="dot"></span>녹음</a>
+    </div>
+    <div class="stats">
+      <a href="/todos?student={{ b.s.id }}"><b class="{{ 'warn' if b.open >= 5 }}">{{ b.open }}</b><span>열린 to-do</span></a>
+      <a href="/meetings?student={{ b.s.id }}"><b>{{ b.last.started_at[5:10]|replace('-', '.') if b.last else '—' }}</b><span>마지막 미팅</span></a>
+    </div>
+  </div>
+  {% else %}
+  <div class="empty">아직 학생이 없어요. <a href="/members">멤버</a>에서 학생을 등록하세요.</div>
+  {% endfor %}
+</div>
+
+{% else %}
+<div class="cols">
+  <section>
+    <h2>내 To-do <span class="count">{{ mine|length }}</span></h2>
+    {% if mine %}
+    <ul class="todos">{% for t in mine %}{{ todo_item(t, show_meeting=true, show_assignee=false) }}{% endfor %}</ul>
+    {% else %}<div class="empty">남은 할 일이 없어요 🎉</div>{% endif %}
+
+    <h2 class="spaced">교수님께 요청한 것</h2>
+    <p class="small muted sub">디스코드에서 교수님께 부탁하면 자동으로 여기 올라가요 (메시지에 📌가 붙어요).</p>
+    {% if requests %}
+    <ul class="todos">{% for t in requests %}{{ todo_item(t, show_assignee=false, show_requester=false) }}{% endfor %}</ul>
+    {% endif %}
+    <form method="post" action="/todos" class="inline addtodo">
+      <input name="task" placeholder="+ 교수님께 직접 요청 (예: 추천서 작성)" required>
+      <input type="hidden" name="assignee" value="{{ profs[0].id if profs else '' }}">
+      <input name="due" placeholder="기한 (12/20)">
+      <button class="btn small">요청</button>
+    </form>
+  </section>
+  <section>
+    <h2>최근 미팅</h2>
+    {% if meetings %}
+    <div class="mlist">{% for m in meetings %}{{ meeting_row(m) }}{% endfor %}</div>
+    <a class="more" href="/meetings">전체 보기 →</a>
+    {% else %}<div class="empty">아직 미팅이 없어요.</div>{% endif %}
+  </section>
+</div>
+{% endif %}
+{% endblock %}

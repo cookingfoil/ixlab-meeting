@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import meeting_row %}
+{% block title %}미팅 노트{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>미팅 노트</h1>
+  <form class="filters" method="get">
+    {% if students %}
+    <select name="student" onchange="this.form.submit()">
+      <option value="">전체 학생</option>
+      {% for s in students %}<option value="{{ s.id }}" {{ 'selected' if student == s.id }}>{{ s.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <input type="search" name="q" value="{{ q }}" placeholder="제목·노트·전사본 검색">
+  </form>
+</div>
+{% if meetings %}
+<div class="mlist">{% for m in meetings %}{{ meeting_row(m, parts[m.id]) }}{% endfor %}</div>
+{% else %}
+<div class="empty">{{ '검색 결과가 없어요.' if q else '아직 미팅이 없어요.' }}</div>
+{% endif %}
+{% endblock %}

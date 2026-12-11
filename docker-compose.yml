@@ -1,0 +1,42 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8000:8000"                  # 서버 안에서만 열림 (Mac에서는 ssh 터널로 접속)
+    volumes:
+      - ./config.yaml:/srv/config.yaml:ro
+      - ./data:/srv/data                        # DB·녹음 (백업 대상은 이 폴더 하나)
+      - whisper-cache:/root/.cache/huggingface  # Whisper 모델 캐시
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  bot:                                          # 디스코드 봇 (웹 내부 API만 사용, 외부 포트 없음)
+    build: ./bot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      WEB_API: http://app:8000
+    depends_on: [app]
+
+  caddy:                                        # 공개 주소(학교 도메인)를 쓸 때만: docker compose --profile public up -d
+    profiles: [public]
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [app]
+
+volumes:
+  whisper-cache:
+  caddy-data:

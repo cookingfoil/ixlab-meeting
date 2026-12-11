@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}멤버{% endblock %}
+{% block content %}
+<div class="pagehead"><h1>멤버</h1></div>
+<p class="muted small">여기 등록된 구글 계정만 로그인할 수 있어요. 학생은 자기가 참석한 미팅과 to-do만 봐요.
+  <b>다른 호칭</b>은 쉼표로 (예: <code>민호, 민호씨</code>) — 받아쓰기 힌트와 to-do 담당자 찾기에 쓰여요.</p>
+
+<div class="members">
+  <div class="mem head"><span>이름</span><span>구글 이메일</span><span>역할</span><span>다른 호칭</span><span>디스코드 사용자 ID</span><span>디스코드 채널 웹후크</span><span>활성</span><span></span></div>
+  {% for p in members %}
+  <form class="mem {{ 'inactive' if not p.active }}" method="post" action="/members">
+    <input type="hidden" name="id" value="{{ p.id }}">
+    <input name="name" value="{{ p.name }}" required>
+    <input name="email" type="email" value="{{ p.email }}" required>
+    <select name="role"><option value="student" {{ 'selected' if p.role == 'student' }}>학생</option><option value="prof" {{ 'selected' if p.role == 'prof' }}>교수</option></select>
+    <input name="aliases" value="{{ p.aliases }}" placeholder="민호">
+    <input name="discord_id" value="{{ p.discord_id }}" placeholder="멘션용">
+    <input name="discord_webhook" value="{{ p.discord_webhook }}" placeholder="https://discord.com/api/webhooks/…">
+    <label class="center"><input type="checkbox" name="active" {{ 'checked' if p.active }}></label>
+    <button class="btn small">저장</button>
+  </form>
+  {% endfor %}
+  <form class="mem new" method="post" action="/members">
+    <input name="name" placeholder="새 멤버 이름" required>
+    <input name="email" type="email" placeholder="gmail 또는 연구실 계정" required>
+    <select name="role"><option value="student">학생</option><option value="prof">교수</option></select>
+    <input name="aliases" placeholder="다른 호칭">
+    <input name="discord_id" placeholder="디스코드 ID">
+    <input name="discord_webhook" placeholder="웹후크 URL">
+    <span></span>
+    <button class="btn small primary">추가</button>
+  </form>
+</div>
+
+<details class="help card">
+  <summary>디스코드 알림 설정하는 법</summary>
+  <ol>
+    <li>디스코드에서 학생 채널 → <b>채널 편집 → 연동 → 웹후크 → 새 웹후크</b> → <b>웹후크 URL 복사</b> → 위 표에 붙여넣기.
+      같은 채널을 쓰는 학생들은 같은 URL을 넣으면 한 번만 올라가요.</li>
+    <li>to-do에 학생을 멘션하려면: 디스코드 <b>설정 → 고급 → 개발자 모드</b> 켜기 → 학생 이름 우클릭 → <b>사용자 ID 복사</b>.</li>
+    <li>미팅 정리가 끝나면 참석 학생 채널에 요약, to-do, 이 웹 링크가 올라가요.</li>
+  </ol>
+</details>
+{% endblock %}

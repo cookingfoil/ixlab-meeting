@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% from "_macros.html" import todo_item %}
+{% block title %}{{ m.title or '미팅' }}{% endblock %}
+{% block content %}
+<div class="mhead">
+  <div>
+    <div class="crumbs"><a href="/meetings">미팅 노트</a> / {{ m.started_at|datetime }}</div>
+    <h1>{{ m.title or notes.title or '제목 없는 미팅' }}</h1>
+    <div class="mmeta">
+      {% for p in parts %}<span class="chip">{{ p.name }}</span>{% endfor %}
+      {% if m.duration %}<span class="muted">녹음 {{ m.duration|mins }}</span>{% endif %}
+      {% if m.memo %}<span class="muted">· {{ m.memo }}</span>{% endif %}
+    </div>
+  </div>
+  {% if can_edit %}
+  <details class="menu">
+    <summary class="btn">⋯</summary>
+    <div class="menu-pop">
+      {% if notes %}<button type="button" onclick="document.getElementById('editNotes').showModal()">노트 편집</button>{% endif %}
+      <button type="button" onclick="document.getElementById('editParts').showModal()">참석자 수정</button>
+      {% if m.transcript %}
+      <form method="post" action="/meetings/{{ m.id }}/resummarize" onsubmit="return confirm('Claude로 다시 정리할까요? 완료 체크 안 된 to-do는 새로 만든 것으로 바뀌어요.')"><button>다시 정리하기</button></form>
+      {% endif %}
+      {% if notes %}<form method="post" action="/meetings/{{ m.id }}/notify"><button>디스코드로 다시 보내기</button></form>{% endif %}
+      <form method="post" action="/meetings/{{ m.id }}/delete" onsubmit="return confirm('녹음, 전사본, 노트, to-do가 모두 지워져요. 삭제할까요?')"><button class="danger">미팅 삭제</button></form>
+    </div>
+  </details>
+  {% endif %}
+</div>
+
+{% if m.status != 'done' %}
+<div class="card progress" id="progress" data-id="{{ m.id }}" data-status="{{ m.status }}">
+  {% if m.status == 'error' %}
+    <b>⚠️ 처리 중 오류가 났어요</b>
+    <p class="small mono">{{ m.error }}</p>
+    {% if can_edit and m.transcript %}<form method="post" action="/meetings/{{ m.id }}/resummarize"><button class="btn">다시 정리하기</button></form>{% endif %}
+  {% elif m.status == 'recording' %}
+    <b>녹음이 끝나지 않은 미팅이에요</b>
+    <p class="small muted">녹음하던 창이 닫혔다면, 서버에 저장된 데까지 정리할 수 있어요.</p>
+    {% if can_finalize %}<form method="post" action="/meetings/{{ m.id }}/finalize"><button class="btn primary">저장된 데까지 정리하기</button></form>{% endif %}
+  {% else %}
+    <div class="spinner"></div>
+    <div><b id="progLabel">{{ STATUS_KO[m.status] }}…</b>
+    <p class="small muted" id="progSub">1시간 녹음 기준 몇 분 걸려요. 이 페이지를 닫아도 계속 처리돼요.</p></div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="mgrid">
+  <div class="notes">
+    {% if notes %}
+    <section>
+      <h2>요약</h2>
+      <ul class="bullets">{% for s in notes.summary %}<li>{{ s }}</li>{% endfor %}</ul>
+    </section>
+    {% if notes.decisions %}
+    <section><h2>결정 사항</h2><ul class="bullets">{% for s in notes.decisions %}<li>{{ s }}</li>{% endfor %}</ul></section>
+    {% endif %}
+    {% endif %}
+
+    <section id="todos">
+      <h2>To-do <span class="count">{{ todos|length }}</span></h2>
+      <ul class="todos">
+        {% for t in todos %}{{ todo_item(t, editable=can_edit, assignable=assignable) }}
+        {% endfor %}
+      </ul>
+      <form method="post" action="/meetings/{{ m.id }}/todos" class="inline addtodo">
+        <input name="task" placeholder="+ 할 일 추가" required>
+        <select name="assignee"><option value="">{{ '담당 미정' if me.role == 'prof' else '나' }}</option>
+          {% for p in assignable %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+        </select>
+        <input name="due" placeholder="기한 (선택)">
+        <button class="btn small">추가</button>
+      </form>
+    </section>
+
+    {% if notes and (notes.open_questions or notes.next_meeting) %}
+    <section>
+      {% if notes.open_questions %}<h2>남은 질문</h2><ul class="bullets">{% for s in notes.open_questions %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+      {% if notes.next_meeting %}<p class="next">📅 다음 미팅 · <b>{{ notes.next_meeting }}</b></p>{% endif %}
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="tx">
+    {% if m.status == 'done' or m.transcript %}
+    <audio id="player" controls preload="metadata" src="/meetings/{{ m.id }}/audio"></audio>
+    {% endif %}
+    {% if transcript %}
+    <div class="tx-head"><h2>전사본</h2><input type="search" id="txFind" placeholder="전사본에서 찾기"></div>
+    <div class="tx-body" id="txBody">
+      {% for l in transcript %}<p data-t="{{ l.t }}"><button class="ts" type="button">{{ l.label }}</button><span>{{ l.text }}</span></p>{% endfor %}
+    </div>
+    {% endif %}
+  </aside>
+</div>
+
+{% if can_edit %}
+<dialog id="editNotes">
+  <form method="post" action="/meetings/{{ m.id }}/notes" class="stack">
+    <h2>노트 편집</h2>
+    <label class="lbl">제목</label><input name="title" value="{{ m.title or notes.title or '' }}">
+    <label class="lbl">요약 <span class="small muted">(한 줄에 하나)</span></label>
+    <textarea name="summary" rows="7">{{ (notes.summary or [])|join('\n') }}</textarea>
+    <label class="lbl">결정 사항</label><textarea name="decisions" rows="3">{{ (notes.decisions or [])|join('\n') }}</textarea>
+    <label class="lbl">남은 질문</label><textarea name="open_questions" rows="3">{{ (notes.open_questions or [])|join('\n') }}</textarea>
+    <label class="lbl">다음 미팅</label><input name="next_meeting" value="{{ notes.next_meeting or '' }}">
+    <div class="row-end"><button type="button" class="btn" onclick="this.closest('dialog').close()">취소</button><button class="btn primary">저장</button></div>
+  </form>
+</dialog>
+<dialog id="editParts">
+  <form method="post" action="/meetings/{{ m.id }}/participants" class="stack">
+    <h2>참석자 수정</h2>
+    <p class="small muted">학생은 자기가 참석한 미팅만 볼 수 있어요.</p>
+    {% set pids = parts|map(attribute='id')|list %}
+    <div class="pick" id="partPick">
+      {% for s in students %}
+      <label class="pickchip"><input type="checkbox" name="participants" value="{{ s.id }}" {{ 'checked' if s.id in pids }}><span>{{ s.name }}</span></label>
+      {% endfor %}
+    </div>
+    <div class="row-end"><button type="button" class="btn" onclick="this.closest('dialog').close()">취소</button><button class="btn primary">저장</button></div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

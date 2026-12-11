@@ -1,0 +1,24 @@
+# config.yaml 로 복사해서 쓰세요:  cp config.example.yaml config.yaml
+lab_name: IXLab
+
+# 음성 언어 (Whisper)
+language: ko
+# 노트·to-do를 쓸 언어
+summary_language: 한국어
+
+whisper:
+  model: large-v3        # GPU 없으면 medium
+  device: cuda           # GPU 없으면 cpu
+  compute_type: float16  # cpu면 int8
+
+claude_model: claude-sonnet-5-5
+# 디스코드 메시지가 '교수님께 하는 부탁'인지 판단하는 모델 (작고 빠른 모델이면 충분)
+detect_model: claude-haiku-5-5
+# 디스코드 봇 이름 ("핑구야 ~" 로 부르면 대답해요)과 대답할 때 쓰는 모델
+bot_name: 핑구
+ask_model: claude-sonnet-5-5
+
+# 전사에 자주 나오는 용어 (Whisper 철자 힌트). 참석자 이름은 자동으로 들어가요.
+vocabulary: [UIST, CHI, VAD, affective computing, user modeling, pilot, IRB]
+
+data_dir: data

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_macros.html" import todo_item %}
+{% block title %}To-do{% endblock %}
+{% block content %}
+<div class="pagehead">
+  <h1>열린 To-do <span class="count">{{ todos|length }}</span></h1>
+  {% if students %}
+  <form class="filters" method="get">
+    <select name="student" onchange="this.form.submit()">
+      <option value="">전체</option>
+      {% for s in students %}<option value="{{ s.id }}" {{ 'selected' if student == s.id }}>{{ s.name }}</option>{% endfor %}
+    </select>
+  </form>
+  {% endif %}
+</div>
+{% set prof = me.role == 'prof' %}
+{% if prof %}
+<form method="post" action="/todos" class="inline addtodo card">
+  <input name="task" placeholder="+ 할 일 추가" required>
+  <select name="assignee">{% for p in assignable %}<option value="{{ p.id }}" {{ 'selected' if p.id == me.id }}>{{ p.name }}</option>{% endfor %}</select>
+  <input name="due" placeholder="기한 (12/20)">
+  <button class="btn small primary">추가</button>
+</form>
+{% endif %}
+{% if todos %}
+  {% if prof and not student %}
+    {% for name, group in todos|groupby('assignee_name', default='담당 미정') %}
+    <h3 class="group">{{ name }}{% if name == me.name %} (나){% endif %} <span class="count">{{ group|length }}</span></h3>
+    <ul class="todos">{% for t in group %}{{ todo_item(t, show_meeting=true, show_assignee=false, editable=true, assignable=assignable) }}{% endfor %}</ul>
+    {% endfor %}
+  {% else %}
+    <ul class="todos">{% for t in todos %}{{ todo_item(t, show_meeting=true, show_assignee=prof, editable=prof, assignable=assignable) }}{% endfor %}</ul>
+  {% endif %}
+{% else %}
+<div class="empty">남은 할 일이 없어요 🎉</div>
+{% endif %}
+{% endblock %}
