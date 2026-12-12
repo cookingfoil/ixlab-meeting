@@ -25,7 +25,7 @@ def bot_auth(authorization: str = Header("")):
 def _who(discord_id: str):
     u = db.user_by_discord(discord_id)
     if not u:
-        raise HTTPException(404, "웹 멤버 페이지에 디스코드 ID가 등록되지 않은 사용자예요.")
+        raise HTTPException(404, f"웹 멤버 페이지에 디스코드 ID가 등록되지 않은 사용자예요. (내 디스코드 ID: {discord_id})")
     return u
 
 
