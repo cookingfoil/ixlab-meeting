@@ -364,6 +364,16 @@ def resummarize(mid: int, u=Depends(prof_only)):
     return _back(mid)
 
 
+@app.post("/meetings/{mid}/retry")
+def retry(mid: int, u=Depends(prof_only)):
+    """받아쓰기 단계에서 오류가 난 미팅을 처음부터 다시 처리."""
+    m = db.meeting(mid)
+    if m and m["status"] == "error" and not m["transcript"] and m["audio_path"] and Path(m["audio_path"]).exists():
+        with db.tx() as c:
+            c.execute("UPDATE meetings SET status='queued' WHERE id=?", (mid,))
+    return _back(mid)
+
+
 @app.post("/meetings/{mid}/finalize")
 def finalize(mid: int, u=Depends(current_user)):
     """브라우저가 닫혀서 녹음이 '녹음 중'에 멈춘 경우, 받은 데까지 처리."""

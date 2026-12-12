@@ -34,6 +34,7 @@
     <b>⚠️ 처리 중 오류가 났어요</b>
     <p class="small mono">{{ m.error }}</p>
     {% if can_edit and m.transcript %}<form method="post" action="/meetings/{{ m.id }}/resummarize"><button class="btn">다시 정리하기</button></form>{% endif %}
+    {% if can_edit and not m.transcript and m.audio_path %}<form method="post" action="/meetings/{{ m.id }}/retry"><button class="btn primary">다시 처리하기</button></form>{% endif %}
   {% elif m.status == 'recording' %}
     <b>녹음이 끝나지 않은 미팅이에요</b>
     <p class="small muted">녹음하던 창이 닫혔다면, 서버에 저장된 데까지 정리할 수 있어요.</p>
