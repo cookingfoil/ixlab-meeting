@@ -161,7 +161,8 @@ def strip_call(message: discord.Message) -> str:
 
 async def handle_ask(message: discord.Message):
     if str(message.author.id) not in members:
-        await message.reply(f"아직 저랑 연결이 안 된 계정이에요 🐧 교수님께 웹 멤버 페이지에 디스코드 ID 등록을 부탁해 주세요.",
+        await message.reply(f"아직 저랑 연결이 안 된 계정이에요 🐧 교수님께 웹 멤버 페이지에 디스코드 ID 등록을 부탁해 주세요.\n"
+                            f"내 디스코드 ID: `{message.author.id}`",
                             mention_author=False)
         return
     question = strip_call(message)
@@ -297,12 +298,18 @@ async def unpin(t: dict):
 
 # ---------- slash commands ----------
 
+
+def not_registered_msg(user_id: int) -> str:
+    return ("웹 멤버 페이지에 내 디스코드 ID가 등록돼 있지 않아요. 교수님께 등록을 부탁해 주세요.\n"
+            f"내 디스코드 ID: `{user_id}`")
+
+
 @tree.command(name="login", description="웹 로그인 링크 받기 (나만 보여요)")
 async def cmd_login(inter: discord.Interaction):
     try:
         text = await login_link_text(inter.user.id)
     except RuntimeError:
-        await inter.response.send_message("웹 멤버 페이지에 내 디스코드 ID가 등록돼 있지 않아요. 교수님께 등록을 부탁해 주세요.", ephemeral=True)
+        await inter.response.send_message(not_registered_msg(inter.user.id), ephemeral=True)
         return
     await inter.response.send_message(text, ephemeral=True, suppress_embeds=True)
 
@@ -312,7 +319,7 @@ async def cmd_todo(inter: discord.Interaction):
     try:
         todos = await api("GET", "/api/bot/todos", params={"discord_id": str(inter.user.id)})
     except RuntimeError:
-        await inter.response.send_message("웹 멤버 페이지에 내 디스코드 ID가 등록돼 있지 않아요. 교수님께 등록을 요청하세요.", ephemeral=True)
+        await inter.response.send_message(not_registered_msg(inter.user.id), ephemeral=True)
         return
     if not todos:
         await inter.response.send_message("남은 할 일이 없어요 🎉", ephemeral=True)
@@ -328,7 +335,7 @@ async def cmd_request(inter: discord.Interaction, task: str, due: str | None = N
         r = await api("POST", "/api/bot/requests", json={"discord_id": str(inter.user.id), "task": task, "due": due,
                                                          "channel_id": str(inter.channel_id)})
     except RuntimeError:
-        await inter.response.send_message("웹 멤버 페이지에 내 디스코드 ID가 등록돼 있지 않아요.", ephemeral=True)
+        await inter.response.send_message(not_registered_msg(inter.user.id), ephemeral=True)
         return
     await inter.response.send_message(f"{PIN} 교수님 할 일에 올렸어요: **{task}**{due_label(r['todo'])}")
     await notify_prof_new_request(r["todo"])
@@ -340,7 +347,7 @@ async def cmd_meeting(inter: discord.Interaction, student: str | None = None):
     try:
         m = await api("GET", "/api/bot/meetings/latest", params={"discord_id": str(inter.user.id), "student": student or ""})
     except RuntimeError:
-        await inter.response.send_message("웹 멤버 페이지에 내 디스코드 ID가 등록돼 있지 않아요.", ephemeral=True)
+        await inter.response.send_message(not_registered_msg(inter.user.id), ephemeral=True)
         return
     if not m.get("found"):
         await inter.response.send_message("정리된 미팅이 아직 없어요.", ephemeral=True)
