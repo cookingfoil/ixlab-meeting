@@ -232,3 +232,12 @@ async def ask(body: AskIn):
     u = _who(body.discord_id)
     text = await asyncio.to_thread(answer, u, body.question[:1500], body.recent_chat)
     return {"answer": text}
+
+
+@router.post("/login_link", dependencies=[Depends(bot_auth)])
+def login_link(discord_id: str):
+    """디스코드 /login: 등록된 디스코드 계정이면 15분짜리 로그인 링크."""
+    from .links import make_url, valid_for
+
+    u = _who(discord_id)
+    return {"url": make_url(u["id"]), "valid": valid_for("login"), "name": u["name"]}

@@ -121,17 +121,14 @@ async def auth_callback(request: Request):
 
 
 @app.get("/login/token")
-def login_token(request: Request, t: str):
-    """서버에서 `python3 -m app.login_link 이메일`로 만든 10분짜리 일회용 로그인 링크."""
-    from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+def login_token(request: Request, t: str, k: str = "login"):
+    """구글 없이 들어오는 링크: 디스코드 /login, 핑구, 서버 명령(15분) 또는 멤버 페이지 초대 링크(3일)."""
+    from .links import read
 
-    try:
-        email = URLSafeTimedSerializer(SESSION_SECRET, salt="login-link").loads(t, max_age=600)
-    except (BadSignature, SignatureExpired):
-        return RedirectResponse("/login?error=로그인 링크가 만료됐어요. 새로 만들어 주세요.", status_code=303)
-    u = db.user_by_email(email)
-    if not u:
-        return RedirectResponse("/login?error=등록되지 않은 이메일", status_code=303)
+    uid = read(t, k)
+    u = db.user(uid) if uid else None
+    if not u or not u["active"]:
+        return RedirectResponse("/login?error=링크가 만료됐거나 잘못됐어요. 디스코드에서 /login 으로 새 링크를 받으세요.", status_code=303)
     request.session["uid"] = u["id"]
     return RedirectResponse("/", status_code=303)
 
@@ -228,7 +225,18 @@ def todos_page(request: Request, student: int | None = None, u=Depends(current_u
 
 @app.get("/members", response_class=HTMLResponse)
 def members_page(request: Request, u=Depends(prof_only)):
-    return render(request, "members.html", u, members=db.users(active_only=False))
+    return render(request, "members.html", u, members=db.users(active_only=False), invite=None)
+
+
+@app.get("/members/{uid}/invite", response_class=HTMLResponse)
+def member_invite(request: Request, uid: int, u=Depends(prof_only)):
+    from .links import make_url, valid_for
+
+    m = db.user(uid)
+    if not m:
+        raise HTTPException(404)
+    return render(request, "members.html", u, members=db.users(active_only=False),
+                  invite={"name": m["name"], "url": make_url(uid, "invite"), "valid": valid_for("invite")})
 
 
 # ---------- recording API ----------

@@ -5,6 +5,7 @@
 - /todo  내 할 일 보기·완료 체크   /request  교수님께 직접 요청   /meeting  지난 미팅 요약
 - 매일 아침 교수에게 할 일 요약, 매주 월요일 학생들에게 to-do 리마인드
 - "핑구야 ~" / @멘션 / DM 으로 물으면 미팅 노트·할 일을 찾아서 대답
+- /login (또는 "핑구야 웹 링크") 으로 구글 없이 웹 로그인 링크 받기
 """
 from __future__ import annotations
 
@@ -135,6 +136,14 @@ async def notify_prof_new_request(t: dict):
 
 # ---------- 핑구와 대화 ----------
 
+LOGIN_ASK = re.compile(r"로그인|웹|홈페이지|사이트|링크|접속|login", re.I)
+
+
+async def login_link_text(discord_id: int) -> str:
+    r = await api("POST", "/api/bot/login_link", params={"discord_id": str(discord_id)})
+    return (f"🔑 {r['name']}님 전용 로그인 링크예요 ({r['valid']} 동안 사용 가능, 다른 사람에게 보내지 마세요)\n{r['url']}")
+
+
 def addressed_to_me(message: discord.Message) -> bool:
     if message.guild is None:  # DM
         return True
@@ -159,6 +168,18 @@ async def handle_ask(message: discord.Message):
     if not question:
         await message.reply(f"네, {members[str(message.author.id)]['name']}님! 미팅 내용이나 할 일에 대해 물어보세요 🐧\n"
                             "예: `핑구야 지난주 미팅에서 뭐 정했지?`, `핑구야 이번 주 내 마감 뭐 있어?`", mention_author=False)
+        return
+    if LOGIN_ASK.search(question) and len(question) <= 30:  # "핑구야 웹 링크 줘"
+        try:
+            text = await login_link_text(message.author.id)
+            if message.guild is None:
+                await message.reply(text, mention_author=False, suppress_embeds=True)
+            else:
+                await dm(message.author.id, content=text, suppress_embeds=True)
+                await message.reply("로그인 링크는 DM으로 보냈어요 🐧", mention_author=False)
+        except Exception:  # noqa: BLE001
+            log.exception("login link failed")
+            await message.reply("앗, 링크를 못 만들었어요. 잠시 뒤에 다시 해 주세요 🐧", mention_author=False)
         return
     recent = []
     async for m in message.channel.history(limit=6, before=message):
@@ -275,6 +296,16 @@ async def unpin(t: dict):
 
 
 # ---------- slash commands ----------
+
+@tree.command(name="login", description="웹 로그인 링크 받기 (나만 보여요)")
+async def cmd_login(inter: discord.Interaction):
+    try:
+        text = await login_link_text(inter.user.id)
+    except RuntimeError:
+        await inter.response.send_message("웹 멤버 페이지에 내 디스코드 ID가 등록돼 있지 않아요. 교수님께 등록을 부탁해 주세요.", ephemeral=True)
+        return
+    await inter.response.send_message(text, ephemeral=True, suppress_embeds=True)
+
 
 @tree.command(name="todo", description="내 할 일 보기 (골라서 바로 완료 처리)")
 async def cmd_todo(inter: discord.Interaction):

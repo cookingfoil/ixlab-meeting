@@ -2,7 +2,16 @@
 {% block title %}멤버{% endblock %}
 {% block content %}
 <div class="pagehead"><h1>멤버</h1></div>
-<p class="muted small">여기 등록된 구글 계정만 로그인할 수 있어요. 학생은 자기가 참석한 미팅과 to-do만 봐요.
+{% if invite %}
+<div class="card invite">
+  <b>{{ invite.name }}</b> 초대 링크 <span class="muted small">({{ invite.valid }} 동안 사용 가능 · 누르면 바로 로그인돼요)</span>
+  <div class="invite-row"><input id="inviteUrl" value="{{ invite.url }}" readonly onclick="this.select()">
+  <button class="btn primary small" type="button" onclick="navigator.clipboard.writeText(document.getElementById('inviteUrl').value); this.textContent='복사됨'">복사</button></div>
+</div>
+{% endif %}
+<p class="muted small"><b>로그인 방법:</b> 디스코드 사용자 ID를 넣어 둔 멤버는 디스코드에서 <code>/login</code> 을 치거나 핑구에게 "웹 링크 줘"라고 하면 바로 들어와요 (구글 설정 필요 없음).
+  디스코드를 안 쓰는 멤버는 줄 끝의 <b>초대</b>로 링크를 만들어 보내 주세요. 구글 로그인은 구글 클라우드의 테스트 사용자로 등록한 계정만 돼요.</p>
+<p class="muted small">여기 등록된 멤버만 로그인할 수 있어요. 학생은 자기가 참석한 미팅과 to-do만 봐요.
   <b>다른 호칭</b>은 쉼표로 (예: <code>민호, 민호씨</code>) — 받아쓰기 힌트와 to-do 담당자 찾기에 쓰여요.</p>
 
 <div class="members">
@@ -17,7 +26,7 @@
     <input name="discord_id" value="{{ p.discord_id }}" placeholder="멘션용">
     <input name="discord_webhook" value="{{ p.discord_webhook }}" placeholder="https://discord.com/api/webhooks/…">
     <label class="center"><input type="checkbox" name="active" {{ 'checked' if p.active }}></label>
-    <button class="btn small">저장</button>
+    <span class="row-btns"><button class="btn small">저장</button><a class="btn small" href="/members/{{ p.id }}/invite">초대</a></span>
   </form>
   {% endfor %}
   <form class="mem new" method="post" action="/members">

@@ -12,6 +12,7 @@
 - 업데이트: `./update.sh` (git pull → `docker compose up -d --build`).
 - 로그: `docker compose logs -f app` / `bot`.
 - 웹은 `127.0.0.1:8000`에만 열려 있다. 교수님은 ssh 터널로 접속, 로그인 링크: `docker compose exec app python3 -m app.login_link`.
+- 로그인 수단: 디스코드 `/login`·핑구(15분 링크), 멤버 페이지 초대 링크(3일), 구글 OAuth(테스트 사용자만). 링크 서명은 `app/links.py`.
 
 ## 하지 말 것
 - `.env`, `config.yaml`, `data/` 는 수정·삭제·커밋 금지 (비밀키와 미팅 기록). `.env` 내용을 화면에 출력하지 말 것.
