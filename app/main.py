@@ -41,6 +41,7 @@ tpl.env.globals["STATUS_KO"] = STATUS_KO
 tpl.env.filters["date"] = lambda s: s[:10] if s else ""
 tpl.env.filters["datetime"] = lambda s: s[:16].replace("T", " ") if s else ""
 tpl.env.filters["days_left"] = lambda d: (date.fromisoformat(d) - datetime.now(db.KST).date()).days
+tpl.env.filters["real_email"] = lambda e: "" if db.is_placeholder_email(e or "") else e
 tpl.env.filters["mins"] = lambda d: f"{max(1, round(d / 60))}분" if d else ""
 
 oauth = OAuth()
@@ -225,7 +226,16 @@ def todos_page(request: Request, student: int | None = None, u=Depends(current_u
 
 @app.get("/members", response_class=HTMLResponse)
 def members_page(request: Request, u=Depends(prof_only)):
-    return render(request, "members.html", u, members=db.users(active_only=False), invite=None)
+    return render(request, "members.html", u, members=db.users(active_only=False), invite=None,
+                  pending=db.pending_joins())
+
+
+@app.post("/members/join/{jid}/{action}")
+def decide_join(jid: int, action: str, u=Depends(prof_only)):
+    if action not in ("approve", "reject"):
+        raise HTTPException(404)
+    db.decide_join(jid, action == "approve")
+    return RedirectResponse("/members", status_code=303)
 
 
 @app.get("/members/{uid}/invite", response_class=HTMLResponse)
@@ -235,7 +245,7 @@ def member_invite(request: Request, uid: int, u=Depends(prof_only)):
     m = db.user(uid)
     if not m:
         raise HTTPException(404)
-    return render(request, "members.html", u, members=db.users(active_only=False),
+    return render(request, "members.html", u, members=db.users(active_only=False), pending=db.pending_joins(),
                   invite={"name": m["name"], "url": make_url(uid, "invite"), "valid": valid_for("invite")})
 
 
@@ -485,12 +495,17 @@ def delete_todo(request: Request, tid: int, u=Depends(current_user)):
 # ---------- members ----------
 
 @app.post("/members")
-def save_member(id: int | None = Form(None), email: str = Form(...), name: str = Form(...), role: str = Form("student"),
+def save_member(id: int | None = Form(None), email: str = Form(""), name: str = Form(...), role: str = Form("student"),
                 aliases: str = Form(""), discord_id: str = Form(""), discord_webhook: str = Form(""),
                 active: str | None = Form(None), u=Depends(prof_only)):
     if discord_webhook and not discord_webhook.startswith("https://discord.com/api/webhooks/"):
         raise HTTPException(400, "디스코드 웹후크 URL 형식이 아니에요.")
-    vals = (email.strip().lower(), name.strip(), role if role in ("prof", "student") else "student",
+    email = email.strip().lower()
+    if not email:  # 디스코드로만 로그인하는 멤버: 이메일 없이도 등록
+        if not discord_id.strip():
+            raise HTTPException(400, "이메일이나 디스코드 ID 중 하나는 있어야 해요.")
+        email = db.placeholder_email(discord_id.strip())
+    vals = (email, name.strip(), role if role in ("prof", "student") else "student",
             aliases.strip(), discord_id.strip(), discord_webhook.strip(), 1 if active or not id else 0)
     with db.tx() as c:
         if id:

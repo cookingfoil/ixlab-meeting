@@ -241,3 +241,57 @@ def login_link(discord_id: str):
 
     u = _who(discord_id)
     return {"url": make_url(u["id"]), "valid": valid_for("login"), "name": u["name"]}
+
+
+# ---------- 핑구로 셀프 등록 ----------
+
+class JoinIn(BaseModel):
+    discord_id: str
+    name: str
+    discord_name: str = ""
+
+
+@router.post("/join", dependencies=[Depends(bot_auth)])
+def join(body: JoinIn):
+    """학생이 핑구에게 이름을 알려주면 교수 승인 대기열에 올린다."""
+    name = body.name.strip()[:30]
+    if db.user_by_discord(body.discord_id):
+        return {"status": "already"}
+    if len(name) < 2:
+        raise HTTPException(400, "이름이 너무 짧아요.")
+    with db.tx() as c:
+        c.execute(
+            "INSERT INTO join_requests(discord_id, name, discord_name, created_at) VALUES (?,?,?,?) "
+            "ON CONFLICT(discord_id) DO UPDATE SET name=excluded.name, discord_name=excluded.discord_name, "
+            "status='pending', user_id=NULL, decided_at=NULL, announced=0, created_at=excluded.created_at",
+            (body.discord_id, name, body.discord_name[:50], db.now()),
+        )
+    j = db.conn().execute("SELECT * FROM join_requests WHERE discord_id=?", (body.discord_id,)).fetchone()
+    profs = [u["discord_id"] for u in db.users() if u["role"] == "prof" and u["discord_id"]]
+    return {"status": "pending", "id": j["id"], "name": j["name"], "prof_discord_ids": profs}
+
+
+@router.post("/join/{jid}/{action}", dependencies=[Depends(bot_auth)])
+def decide(jid: int, action: str, discord_id: str):
+    u = _who(discord_id)
+    if u["role"] != "prof" or action not in ("approve", "reject"):
+        raise HTTPException(404)
+    j = db.decide_join(jid, action == "approve")
+    if not j:
+        raise HTTPException(404)
+    return {"status": j["status"], "name": j["name"], "discord_id": j["discord_id"]}
+
+
+@router.get("/join/decided", dependencies=[Depends(bot_auth)])
+def decided():
+    """승인·거절됐는데 아직 학생에게 안 알린 것 (웹에서 승인한 경우 포함)."""
+    rows = db.conn().execute(
+        "SELECT * FROM join_requests WHERE status IN ('approved','rejected') AND announced=0").fetchall()
+    return [{"id": r["id"], "status": r["status"], "name": r["name"], "discord_id": r["discord_id"]} for r in rows]
+
+
+@router.post("/join_announced/{jid}", dependencies=[Depends(bot_auth)])
+def join_announced(jid: int):
+    with db.tx() as c:
+        c.execute("UPDATE join_requests SET announced=1 WHERE id=?", (jid,))
+    return {"ok": True}

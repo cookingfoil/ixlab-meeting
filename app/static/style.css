@@ -184,3 +184,5 @@ h2.spaced { margin-top: 32px; }
 .invite { margin: 8px 0 16px; border-color: #c9d6e8; background: #f5f8fc; }
 .invite-row { display: flex; gap: 8px; margin-top: 8px; } .invite-row input { flex: 1; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
 .login-card .or { margin-top: 18px; }
+.pending { margin: 8px 0 16px; border-color: #f0d2b0; background: #fff8f0; }
+.pending-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; } .pending-row > span { flex: 1; }

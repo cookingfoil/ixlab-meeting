@@ -6,6 +6,7 @@
 - 매일 아침 교수에게 할 일 요약, 매주 월요일 학생들에게 to-do 리마인드
 - "핑구야 ~" / @멘션 / DM 으로 물으면 미팅 노트·할 일을 찾아서 대답
 - /login (또는 "핑구야 웹 링크") 으로 구글 없이 웹 로그인 링크 받기
+- 처음 온 학생은 "핑구야 내 이름은 홍길동이야" 또는 /join 홍길동 → 교수에게 승인 버튼 DM → 승인되면 멤버 등록
 """
 from __future__ import annotations
 
@@ -144,6 +145,39 @@ async def login_link_text(discord_id: int) -> str:
     return (f"🔑 {r['name']}님 전용 로그인 링크예요 ({r['valid']} 동안 사용 가능, 다른 사람에게 보내지 마세요)\n{r['url']}")
 
 
+# "내 이름은 홍길동이야", "제 이름은 홍길동입니다", "저는 홍길동이에요"
+NAME_INTRO = re.compile(
+    r"(?:(?:내|제)\s*이름은|저는|나는)\s*([가-힣]{2,5}?|[A-Za-z]{2,15}(?: [A-Za-z]{2,15})?)\s*"
+    r"(?:이라고\s*해요?|라고\s*해요?|입니다|이에요|예요|에요|이야|야|이요|요)?\s*[.!~]*$")
+
+
+def parse_name(text: str) -> str | None:
+    m = NAME_INTRO.search(text.strip())
+    if not m:
+        return None
+    name = m.group(1).strip()
+    return name if 2 <= len(name) <= 20 else None
+
+
+async def request_join(user: discord.abc.User, name: str) -> str:
+    """교수 승인 대기열에 올리고 교수에게 승인 버튼 DM. 학생에게 보낼 답을 돌려준다."""
+    r = await api("POST", "/api/bot/join", json={"discord_id": str(user.id), "name": name,
+                                                 "discord_name": getattr(user, "display_name", "") or user.name})
+    if r["status"] == "already":
+        await refresh_members()
+        return "이미 등록돼 있어요 🐧 `핑구야` 하고 불러 보세요."
+    view = discord.ui.View(timeout=None)
+    view.add_item(discord.ui.Button(label="승인", emoji="✅", style=discord.ButtonStyle.success, custom_id=f"ixl:jok:{r['id']}"))
+    view.add_item(discord.ui.Button(label="거절", style=discord.ButtonStyle.secondary, custom_id=f"ixl:jno:{r['id']}"))
+    emb = discord.Embed(title="🐧 멤버 등록 요청", color=0x1F3A5F,
+                        description=f"**{r['name']}** (디스코드: {getattr(user, 'display_name', user.name)})\n"
+                                    "승인하면 학생으로 등록돼요. 웹 멤버 페이지에서도 승인할 수 있어요.")
+    for pid in r.get("prof_discord_ids", []):
+        await dm(pid, embed=emb, view=view)
+    return (f"{r['name']}님, 교수님께 등록 요청을 보냈어요 🐧 승인되면 DM으로 알려드릴게요.\n"
+            "이름이 틀렸으면 다시 `핑구야 내 이름은 ○○○이야`라고 해 주세요.")
+
+
 def addressed_to_me(message: discord.Message) -> bool:
     if message.guild is None:  # DM
         return True
@@ -160,12 +194,20 @@ def strip_call(message: discord.Message) -> str:
 
 
 async def handle_ask(message: discord.Message):
-    if str(message.author.id) not in members:
-        await message.reply(f"아직 저랑 연결이 안 된 계정이에요 🐧 교수님께 웹 멤버 페이지에 디스코드 ID 등록을 부탁해 주세요.\n"
-                            f"내 디스코드 ID: `{message.author.id}`",
-                            mention_author=False)
-        return
     question = strip_call(message)
+    if str(message.author.id) not in members:
+        name = parse_name(question)
+        if name:
+            try:
+                text = await request_join(message.author, name)
+            except Exception:  # noqa: BLE001
+                log.exception("join failed")
+                text = "앗, 등록 요청을 못 보냈어요. 잠시 뒤에 다시 해 주세요 🐧"
+        else:
+            text = ("처음 뵙네요! 🐧 이름을 알려주시면 교수님께 멤버 등록을 요청할게요.\n"
+                    "`핑구야 내 이름은 홍길동이야` 또는 `/join 홍길동`")
+        await message.reply(text, mention_author=False)
+        return
     if not question:
         await message.reply(f"네, {members[str(message.author.id)]['name']}님! 미팅 내용이나 할 일에 대해 물어보세요 🐧\n"
                             "예: `핑구야 지난주 미팅에서 뭐 정했지?`, `핑구야 이번 주 내 마감 뭐 있어?`", mention_author=False)
@@ -271,6 +313,13 @@ async def on_interaction(inter: discord.Interaction):
             await inter.response.send_message(f"✅ {len(ids)}개 완료 처리했어요. 웹에도 반영됐어요.", ephemeral=True)
             return
         _, action, tid = cid.split(":")
+        if action in ("jok", "jno"):
+            r = await api("POST", f"/api/bot/join/{tid}/{'approve' if action == 'jok' else 'reject'}",
+                          params={"discord_id": uid})
+            label = {"approved": "✅ 등록 승인", "rejected": "거절함"}.get(r["status"], r["status"])
+            await inter.response.edit_message(content=f"{label}: {r['name']}", embed=None, view=None)
+            await refresh_members()
+            return
         if action == "done":
             t = await api("POST", f"/api/bot/todos/{tid}/done", params={"discord_id": uid})
             await inter.response.edit_message(content=f"✅ 완료: {t['task']}", embed=None, view=None)
@@ -300,8 +349,23 @@ async def unpin(t: dict):
 
 
 def not_registered_msg(user_id: int) -> str:
-    return ("웹 멤버 페이지에 내 디스코드 ID가 등록돼 있지 않아요. 교수님께 등록을 부탁해 주세요.\n"
+    return ("아직 멤버로 등록되지 않았어요 🐧 `/join 내이름` 으로 등록을 요청하면 교수님이 승인해 주세요.\n"
             f"내 디스코드 ID: `{user_id}`")
+
+
+@tree.command(name="join", description="연구실 멤버 등록 요청 (교수님 승인 후 사용 가능)")
+@app_commands.describe(name="실명 (예: 홍길동)")
+async def cmd_join(inter: discord.Interaction, name: str):
+    name = name.strip()
+    if not 2 <= len(name) <= 20:
+        await inter.response.send_message("이름은 2~20자로 적어 주세요.", ephemeral=True)
+        return
+    try:
+        text = await request_join(inter.user, name)
+    except Exception:  # noqa: BLE001
+        log.exception("join failed")
+        text = "앗, 등록 요청을 못 보냈어요. 잠시 뒤에 다시 해 주세요 🐧"
+    await inter.response.send_message(text, ephemeral=True)
 
 
 @tree.command(name="login", description="웹 로그인 링크 받기 (나만 보여요)")
@@ -371,7 +435,18 @@ async def members_loop():
 
 @tasks.loop(seconds=60)
 async def completed_loop():
-    """교수가 요청을 처리하면 (웹이든 디스코드든) 원래 메시지에 답글."""
+    """교수가 요청을 처리하면 (웹이든 디스코드든) 원래 메시지에 답글. 멤버 등록 결과도 학생에게 DM."""
+    try:
+        for j in await api("GET", "/api/bot/join/decided"):
+            if j["status"] == "approved":
+                await dm(j["discord_id"], content=f"🎉 {j['name']}님, 연구실 멤버로 등록됐어요! 🐧\n"
+                                                  "`핑구야`로 미팅 내용이나 할 일을 물어보고, `/login`으로 웹에 들어올 수 있어요.")
+            else:
+                await dm(j["discord_id"], content="멤버 등록 요청이 승인되지 않았어요. 궁금한 건 교수님께 직접 여쭤봐 주세요.")
+            await api("POST", f"/api/bot/join_announced/{j['id']}")
+        await refresh_members()
+    except Exception:  # noqa: BLE001
+        log.exception("join announce failed")
     try:
         items = await api("GET", "/api/bot/completed_requests")
     except Exception:  # noqa: BLE001

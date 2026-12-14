@@ -13,6 +13,7 @@
 - 로그: `docker compose logs -f app` / `bot`.
 - 웹은 `127.0.0.1:8000`에만 열려 있다. 교수님은 ssh 터널로 접속, 로그인 링크: `docker compose exec app python3 -m app.login_link`.
 - 로그인 수단: 디스코드 `/login`·핑구(15분 링크), 멤버 페이지 초대 링크(3일), 구글 OAuth(테스트 사용자만). 링크 서명은 `app/links.py`.
+- 멤버 셀프 등록: 봇 `/join`·"내 이름은 ○○" → `join_requests` 테이블(교수 승인 대기) → `db.decide_join`. 이메일 없는 멤버는 `discord-<id>@noemail.local` 자리표시.
 
 ## 하지 말 것
 - `.env`, `config.yaml`, `data/` 는 수정·삭제·커밋 금지 (비밀키와 미팅 기록). `.env` 내용을 화면에 출력하지 말 것.

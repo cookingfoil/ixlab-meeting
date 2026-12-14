@@ -58,6 +58,17 @@ CREATE TABLE IF NOT EXISTS todos (
 );
 CREATE INDEX IF NOT EXISTS idx_todos_assignee ON todos(assignee_id, done);
 CREATE INDEX IF NOT EXISTS idx_meetings_status ON meetings(status);
+CREATE TABLE IF NOT EXISTS join_requests (      -- 핑구에게 "등록해줘"라고 한 사람 (교수 승인 대기)
+  id INTEGER PRIMARY KEY,
+  discord_id TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  discord_name TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',       -- pending | approved | rejected
+  user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  decided_at TEXT,
+  announced INTEGER NOT NULL DEFAULT 0          -- 봇이 결과를 학생에게 DM으로 알렸는지
+);
 """
 
 
@@ -238,3 +249,43 @@ def first_prof():
 
 def user_by_discord(discord_id: str):
     return conn().execute("SELECT * FROM users WHERE discord_id=? AND active=1", (str(discord_id),)).fetchone()
+
+
+# ---------- 디스코드 셀프 등록 ----------
+
+def placeholder_email(discord_id: str) -> str:
+    """이메일 없이 등록한 멤버용 자리표시 (구글 로그인에는 안 쓰임)."""
+    return f"discord-{discord_id}@noemail.local"
+
+
+def is_placeholder_email(email: str) -> bool:
+    return email.endswith("@noemail.local")
+
+
+def pending_joins():
+    return conn().execute("SELECT * FROM join_requests WHERE status='pending' ORDER BY id").fetchall()
+
+
+def decide_join(jid: int, approve: bool):
+    """승인하면 멤버로 만들거나(같은 이름의 디스코드 미연결 멤버가 있으면 거기에 연결) 거절 기록. 결과 row 반환."""
+    j = conn().execute("SELECT * FROM join_requests WHERE id=?", (jid,)).fetchone()
+    if not j or j["status"] != "pending":
+        return j
+    with tx() as c:
+        uid = None
+        if approve:
+            existing = c.execute("SELECT * FROM users WHERE discord_id=?", (j["discord_id"],)).fetchone()
+            same_name = c.execute("SELECT * FROM users WHERE name=? AND discord_id='' ORDER BY id LIMIT 1",
+                                  (j["name"],)).fetchone()
+            if existing:
+                uid = existing["id"]
+                c.execute("UPDATE users SET active=1 WHERE id=?", (uid,))
+            elif same_name:
+                uid = same_name["id"]
+                c.execute("UPDATE users SET discord_id=?, active=1 WHERE id=?", (j["discord_id"], uid))
+            else:
+                uid = c.execute("INSERT INTO users(email, name, role, discord_id) VALUES (?,?, 'student', ?)",
+                                (placeholder_email(j["discord_id"]), j["name"], j["discord_id"])).lastrowid
+        c.execute("UPDATE join_requests SET status=?, user_id=?, decided_at=? WHERE id=?",
+                  ("approved" if approve else "rejected", uid, now(), jid))
+    return conn().execute("SELECT * FROM join_requests WHERE id=?", (jid,)).fetchone()
