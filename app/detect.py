@@ -4,6 +4,7 @@ from __future__ import annotations
 import anthropic
 
 from .settings import CFG
+from .usage import record
 
 TOOL = {
     "name": "classify_message",
@@ -52,6 +53,7 @@ def classify(text: str, *, author: str, channel: str, sent_at: str, context: lis
         tool_choice={"type": "tool", "name": TOOL["name"]},
         messages=[{"role": "user", "content": msg}],
     )
+    record(resp, "요청 감지")
     for b in resp.content:
         if b.type == "tool_use":
             return b.input

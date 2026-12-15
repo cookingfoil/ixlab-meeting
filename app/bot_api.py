@@ -234,6 +234,17 @@ async def ask(body: AskIn):
     return {"answer": text}
 
 
+@router.get("/usage", dependencies=[Depends(bot_auth)])
+def usage(discord_id: str):
+    """/usage: Claude API 토큰 사용량 (교수만)."""
+    from .usage import summary
+
+    u = _who(discord_id)
+    if u["role"] != "prof":
+        raise HTTPException(403, "교수님만 볼 수 있어요.")
+    return summary()
+
+
 @router.post("/login_link", dependencies=[Depends(bot_auth)])
 def login_link(discord_id: str):
     """디스코드 /login: 등록된 디스코드 계정이면 15분짜리 로그인 링크."""

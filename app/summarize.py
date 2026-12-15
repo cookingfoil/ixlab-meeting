@@ -1,7 +1,11 @@
-"""Meeting summary + to-do extraction with the Claude API (structured via a forced tool call)."""
+"""Meeting summary + to-do extraction with the Claude API (structured outputs: output_config.format)."""
 from __future__ import annotations
 
+import json
+
 import anthropic
+
+from .usage import record
 
 NOTES_TOOL = {
     "name": "record_meeting_notes",
@@ -40,6 +44,7 @@ NOTES_TOOL = {
                         },
                     },
                     "required": ["assignee", "task", "due", "due_date"],
+                    "additionalProperties": False,
                 },
             },
             "open_questions": {
@@ -53,6 +58,7 @@ NOTES_TOOL = {
             },
         },
         "required": ["title", "summary", "decisions", "todos", "open_questions", "next_meeting"],
+        "additionalProperties": False,
     },
 }
 
@@ -84,15 +90,19 @@ def summarize(transcript: str, cfg: dict, *, members: list[dict], meeting_date: 
     )
 
     client = anthropic.Anthropic()  # ANTHROPIC_API_KEY 환경변수 사용
-    resp = client.messages.create(
+    # Sonnet 5.5 rejects forced tool_choice ("tool"/"any"), so use structured outputs instead.
+    with client.messages.stream(
         model=cfg.get("claude_model", "claude-sonnet-5-5"),
-        max_tokens=4000,
+        max_tokens=32000,
         system=SYSTEM,
-        tools=[NOTES_TOOL],
-        tool_choice={"type": "tool", "name": NOTES_TOOL["name"]},
+        output_config={"format": {"type": "json_schema", "schema": NOTES_TOOL["input_schema"]}},
         messages=[{"role": "user", "content": user_msg}],
-    )
-    for block in resp.content:
-        if block.type == "tool_use":
-            return block.input
-    raise RuntimeError("Claude 응답에서 정리 결과를 찾지 못했습니다.")
+    ) as stream:
+        resp = stream.get_final_message()
+    record(resp, "미팅 요약")
+    if resp.stop_reason != "end_turn":
+        raise RuntimeError(f"Claude 정리 실패 (stop_reason={resp.stop_reason})")
+    text = next((b.text for b in resp.content if b.type == "text"), None)
+    if not text:
+        raise RuntimeError("Claude 응답에서 정리 결과를 찾지 못했습니다.")
+    return json.loads(text)

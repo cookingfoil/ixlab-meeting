@@ -6,6 +6,7 @@
 - 매일 아침 교수에게 할 일 요약, 매주 월요일 학생들에게 to-do 리마인드
 - "핑구야 ~" / @멘션 / DM 으로 물으면 미팅 노트·할 일을 찾아서 대답
 - /login (또는 "핑구야 웹 링크") 으로 구글 없이 웹 로그인 링크 받기
+- /usage (또는 "핑구야 토큰 얼마나 썼어?") 교수님만: Claude API 토큰 사용량·추정 비용
 - 처음 온 학생은 "핑구야 내 이름은 홍길동이야" 또는 /join 홍길동 → 교수에게 승인 버튼 DM → 승인되면 멤버 등록
 """
 from __future__ import annotations
@@ -45,6 +46,9 @@ REQUEST_HINT = re.compile(
     r"(?:해|봐|써|내|잡아|알려)\s*주실|주실\s*수|가능하실|괜찮으실|여쭤|please|review|sign",
     re.I,
 )
+
+# 교수가 "핑구야 이번 달 토큰 얼마나 썼어?" 처럼 물으면 사용량을 바로 보여준다
+USAGE_ASK = re.compile(r"토큰|사용량|API\s*(?:비용|요금)|클로드\s*(?:비용|요금)", re.I)
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -94,6 +98,19 @@ def todo_line(t: dict, with_link: bool = True) -> str:
     who = f" — {t['requester']} 요청" if t.get("requester") else (f" — {t['meeting_title']}" if t.get("meeting_title") else "")
     link = f" [원문]({t['source_url']})" if with_link and t.get("source_url") else ""
     return f"• {t['task']}{who}{due_label(t)}{link}"
+
+
+def usage_embed(u: dict) -> discord.Embed:
+    def tok(n: int) -> str:
+        return f"{n / 1_000_000:.2f}M" if n >= 1_000_000 else (f"{n / 1000:.1f}K" if n >= 1000 else str(n))
+
+    emb = discord.Embed(title="🐧 Claude API 사용량", color=0x1F3A5F)
+    for p in u["periods"]:
+        lines = [f"**${p['cost']:.2f}** · {p['calls']}회 · 입력 {tok(p['input'])} / 출력 {tok(p['output'])}"]
+        lines += [f"• {b['purpose']}: ${b['cost']:.2f} ({b['calls']}회)" for b in p["by_purpose"]]
+        emb.add_field(name=p["label"], value="\n".join(lines) if p["calls"] else "사용 없음", inline=False)
+    emb.set_footer(text=f"{u['since'] or '오늘'}부터 기록 · 단가로 계산한 추정치예요. 정확한 청구액은 console.anthropic.com")
+    return emb
 
 
 def short(s: str, n: int = 95) -> str:
@@ -223,6 +240,18 @@ async def handle_ask(message: discord.Message):
         except Exception:  # noqa: BLE001
             log.exception("login link failed")
             await message.reply("앗, 링크를 못 만들었어요. 잠시 뒤에 다시 해 주세요 🐧", mention_author=False)
+        return
+    if USAGE_ASK.search(question) and role_of(message.author.id) == "prof":
+        try:
+            u = await api("GET", "/api/bot/usage", params={"discord_id": str(message.author.id)})
+            if message.guild is None:
+                await message.reply(embed=usage_embed(u), mention_author=False)
+            else:  # 채널에서 물으면 학생들도 보니까 DM으로
+                await dm(message.author.id, embed=usage_embed(u))
+                await message.reply("사용량은 DM으로 보냈어요 🐧", mention_author=False)
+        except Exception:  # noqa: BLE001
+            log.exception("usage failed")
+            await message.reply("앗, 사용량을 못 불러왔어요. 잠시 뒤에 다시 해 주세요 🐧", mention_author=False)
         return
     recent = []
     async for m in message.channel.history(limit=6, before=message):
@@ -424,6 +453,17 @@ async def cmd_meeting(inter: discord.Interaction, student: str | None = None):
     emb = discord.Embed(title=f"📝 {m['title']}", url=m["url"], description=desc[:4000], color=0x1F3A5F)
     emb.set_footer(text=f"{m['date']} · {', '.join(m['participants'])}")
     await inter.response.send_message(embed=emb, ephemeral=True)
+
+
+@tree.command(name="usage", description="(교수용) Claude API 토큰 사용량·추정 비용")
+async def cmd_usage(inter: discord.Interaction):
+    try:
+        u = await api("GET", "/api/bot/usage", params={"discord_id": str(inter.user.id)})
+    except RuntimeError as e:
+        msg = "교수님만 볼 수 있어요 🐧" if str(e).startswith("403") else not_registered_msg(inter.user.id)
+        await inter.response.send_message(msg, ephemeral=True)
+        return
+    await inter.response.send_message(embed=usage_embed(u), ephemeral=True)
 
 
 # ---------- background loops ----------

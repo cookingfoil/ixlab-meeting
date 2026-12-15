@@ -69,6 +69,19 @@ CREATE TABLE IF NOT EXISTS join_requests (      -- 핑구에게 "등록해줘"�
   decided_at TEXT,
   announced INTEGER NOT NULL DEFAULT 0          -- 봇이 결과를 학생에게 DM으로 알렸는지
 );
+CREATE TABLE IF NOT EXISTS api_usage (          -- Claude API 호출마다 한 줄 (app/usage.py, /usage)
+  id INTEGER PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  purpose TEXT NOT NULL,                        -- 미팅 요약 | 요청 감지 | 핑구 대화
+  model TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+  cost_usd REAL NOT NULL DEFAULT 0,             -- 기록 시점 단가로 계산한 추정치
+  user_id INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_api_usage_time ON api_usage(created_at);
 """
 
 

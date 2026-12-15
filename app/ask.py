@@ -8,6 +8,7 @@ import anthropic
 
 from . import db
 from .settings import BASE_URL, CFG
+from .usage import record
 
 STOP = {"그거", "이거", "저거", "뭐야", "뭐였지", "언제", "어떻게", "했지", "했어", "있어", "알려줘", "핑구", "핑구야",
         "우리", "그때", "지난", "이번", "미팅", "회의", "교수님", "정했지", "뭐라고"}
@@ -105,4 +106,5 @@ def answer(u, question: str, recent_chat: list[dict] | None = None) -> str:
         system=system,
         messages=[{"role": "user", "content": content}],
     )
+    record(resp, "핑구 대화", user_id=u["id"])
     return "".join(b.text for b in resp.content if b.type == "text").strip()
