@@ -24,7 +24,7 @@
 {% endif %}
 {% if todos %}
   {% if prof and not student %}
-    {% for name, group in todos|groupby('assignee_name', default='담당 미정') %}
+    {% for name, group in grouped %}
     <h3 class="group">{{ name }}{% if name == me.name %} (나){% endif %} <span class="count">{{ group|length }}</span></h3>
     <ul class="todos">{% for t in group %}{{ todo_item(t, show_meeting=true, show_assignee=false, editable=true, assignable=assignable) }}{% endfor %}</ul>
     {% endfor %}

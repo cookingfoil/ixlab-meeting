@@ -220,7 +220,13 @@ def meeting_audio(mid: int, u=Depends(current_user)):
 @app.get("/todos", response_class=HTMLResponse)
 def todos_page(request: Request, student: int | None = None, u=Depends(current_user)):
     todos = db.open_todos(u, student if u["role"] == "prof" else u["id"])
-    return render(request, "todos.html", u, todos=todos, student=student,
+    # 담당자별 묶기 (담당자 없는 할 일은 맨 뒤 '담당 미정'으로)
+    groups: dict[str | None, list] = {}
+    for t in todos:
+        groups.setdefault(t["assignee_name"], []).append(t)
+    grouped = sorted(groups.items(), key=lambda kv: (kv[0] is None, kv[0] or ""))
+    grouped = [(name or "담당 미정", items) for name, items in grouped]
+    return render(request, "todos.html", u, todos=todos, grouped=grouped, student=student,
                   students=db.students() if u["role"] == "prof" else [], assignable=db.users())
 
 
