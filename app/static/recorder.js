@@ -8,6 +8,7 @@
 
   const participants = () => [...document.querySelectorAll('input[name="p"]')]
     .filter((el) => el.type === "hidden" || el.checked).map((el) => el.value);
+  const guests = () => ($("guests") ? $("guests").value.trim() : "");
   const pickMime = () => ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]
     .find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
   const fmt = (ms) => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
@@ -56,14 +57,14 @@
 
   btnStart.onclick = async () => {
     const ps = participants();
-    if (!ps.length) { alert("참석 학생을 한 명 이상 골라 주세요."); return; }
+    if (!ps.length && !guests()) { alert("참석자를 한 명 이상 고르거나 입력해 주세요."); return; }
     if (!window.MediaRecorder) { alert("이 브라우저는 녹음을 지원하지 않아요. 최신 Chrome/Safari를 써 주세요."); return; }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (e) { setStatus("마이크를 쓸 수 없어요: " + e.message); return; }
     const mime = pickMime();
     const fd = new FormData();
-    fd.append("participants", ps.join(",")); fd.append("memo", $("memo").value); fd.append("mime", mime || "audio/webm");
+    fd.append("participants", ps.join(",")); fd.append("guests", guests()); fd.append("memo", $("memo").value); fd.append("mime", mime || "audio/webm");
     const r = await fetch("/api/meetings", { method: "POST", body: fd });
     if (!r.ok) { setStatus("미팅을 만들지 못했어요: " + (await r.text())); stream.getTracks().forEach((t) => t.stop()); stream = null; return; }
     meetingId = (await r.json()).id;
@@ -110,9 +111,9 @@
   $("uploadForm").onsubmit = async (e) => {
     e.preventDefault();
     const ps = participants(), f = $("file").files[0];
-    if (!ps.length) { alert("참석 학생을 한 명 이상 골라 주세요."); return; }
+    if (!ps.length && !guests()) { alert("참석자를 한 명 이상 고르거나 입력해 주세요."); return; }
     const fd = new FormData();
-    fd.append("file", f); fd.append("participants", ps.join(",")); fd.append("memo", $("memo").value);
+    fd.append("file", f); fd.append("participants", ps.join(",")); fd.append("guests", guests()); fd.append("memo", $("memo").value);
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/meetings/upload");
     xhr.upload.onprogress = (ev) => { $("upStatus").textContent = `업로드 ${Math.round((ev.loaded / ev.total) * 100)}%`; };

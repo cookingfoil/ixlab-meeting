@@ -57,7 +57,7 @@ def build_context(u, question: str, max_meetings: int = 30) -> str:
     meetings = [m for m in db.visible_meetings(u, limit=200) if m["status"] == "done"]
     for i, m in enumerate(meetings):
         notes = db.notes_of(m)
-        who = ", ".join(p["name"] for p in db.participants(m["id"]))
+        who = ", ".join(db.attendee_names(m["id"]))
         title = m["title"] or notes.get("title", "")
         matched = kws and any(k.lower() in (title + str(notes) + (m["transcript"] or "")).lower() for k in kws)
         if i >= max_meetings and not matched:

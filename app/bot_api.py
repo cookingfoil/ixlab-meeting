@@ -213,7 +213,7 @@ def latest_meeting(discord_id: str, student: str = ""):
     notes = db.notes_of(m)
     return {"found": True, "id": m["id"], "title": m["title"] or notes.get("title", ""), "date": m["started_at"][:10],
             "summary": notes.get("summary", []), "next_meeting": notes.get("next_meeting"),
-            "participants": [p["name"] for p in db.participants(m["id"])],
+            "participants": db.attendee_names(m["id"]),
             "todos": [todo_out(t) for t in db.todos_for_meeting(m["id"]) if not t["done"]],
             "url": f"{BASE_URL}/meetings/{m['id']}"}
 

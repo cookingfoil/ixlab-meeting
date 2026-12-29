@@ -197,7 +197,7 @@ def meeting_detail(request: Request, mid: int, u=Depends(current_user)):
             transcript.append({"t": int(h or 0) * 3600 + int(mi) * 60 + int(s), "label": line[1:line.index("]")], "text": text})
     parts = db.participants(mid)
     return render(request, "meeting.html", u, m=m, notes=db.notes_of(m), todos=db.todos_for_meeting(mid),
-                  parts=parts, transcript=transcript, assignable=_assignable(mid), students=db.students(),
+                  parts=parts, guests=db.guests_of(m), transcript=transcript, assignable=_assignable(mid), students=db.students(),
                   can_edit=u["role"] == "prof", can_finalize=(u["role"] == "prof" or m["created_by"] == u["id"]))
 
 
@@ -258,18 +258,19 @@ def member_invite(request: Request, uid: int, u=Depends(prof_only)):
 # ---------- recording API ----------
 
 @app.post("/api/meetings")
-def api_create(request: Request, participants: str = Form(""), memo: str = Form(""), title: str = Form(""),
+def api_create(request: Request, participants: str = Form(""), guests: str = Form(""), memo: str = Form(""), title: str = Form(""),
                mime: str = Form("audio/webm"), u=Depends(current_user)):
     ids = {int(x) for x in participants.split(",") if x.strip().isdigit()}
     if u["role"] != "prof":
         ids.add(u["id"])  # 학생이 녹음하면 본인은 항상 참석자
-    if not ids:
-        raise HTTPException(400, "참석 학생을 한 명 이상 골라 주세요.")
+    guests = db.clean_guests(guests) if u["role"] == "prof" else ""
+    if not ids and not guests:
+        raise HTTPException(400, "참석자를 한 명 이상 고르거나 입력해 주세요.")
     ext = "mp4" if "mp4" in mime else "webm"
     with db.tx() as c:
         cur = c.execute(
-            "INSERT INTO meetings(title, memo, created_by, started_at, status, mime) VALUES (?,?,?,?, 'recording', ?)",
-            (title.strip(), memo.strip(), u["id"], db.now(), mime),
+            "INSERT INTO meetings(title, memo, created_by, started_at, status, mime, guests) VALUES (?,?,?,?, 'recording', ?, ?)",
+            (title.strip(), memo.strip(), u["id"], db.now(), mime, guests),
         )
         mid = cur.lastrowid
         path = AUDIO_DIR / f"{mid}.{ext}"
@@ -312,18 +313,19 @@ def api_finish(mid: int, u=Depends(current_user)):
 
 
 @app.post("/api/meetings/upload")
-def api_upload(file: UploadFile, participants: str = Form(""), memo: str = Form(""), title: str = Form(""),
+def api_upload(file: UploadFile, participants: str = Form(""), guests: str = Form(""), memo: str = Form(""), title: str = Form(""),
                u=Depends(current_user)):
     ids = {int(x) for x in participants.split(",") if x.strip().isdigit()}
     if u["role"] != "prof":
         ids.add(u["id"])
-    if not ids:
-        raise HTTPException(400, "참석 학생을 한 명 이상 골라 주세요.")
+    guests = db.clean_guests(guests) if u["role"] == "prof" else ""
+    if not ids and not guests:
+        raise HTTPException(400, "참석자를 한 명 이상 고르거나 입력해 주세요.")
     ext = Path(file.filename or "audio.m4a").suffix.lower() or ".m4a"
     with db.tx() as c:
         cur = c.execute(
-            "INSERT INTO meetings(title, memo, created_by, started_at, status) VALUES (?,?,?,?, 'recording')",
-            (title.strip(), memo.strip(), u["id"], db.now()),
+            "INSERT INTO meetings(title, memo, created_by, started_at, status, guests) VALUES (?,?,?,?, 'recording', ?)",
+            (title.strip(), memo.strip(), u["id"], db.now(), guests),
         )
         mid = cur.lastrowid
         c.executemany("INSERT OR IGNORE INTO meeting_participants VALUES (?,?)", [(mid, i) for i in ids])
@@ -420,8 +422,9 @@ def delete_meeting(mid: int, u=Depends(prof_only)):
 
 
 @app.post("/meetings/{mid}/participants")
-def set_participants(mid: int, participants: list[int] = Form([]), u=Depends(prof_only)):
+def set_participants(mid: int, participants: list[int] = Form([]), guests: str = Form(""), u=Depends(prof_only)):
     with db.tx() as c:
+        c.execute("UPDATE meetings SET guests=? WHERE id=?", (db.clean_guests(guests), mid))
         c.execute("DELETE FROM meeting_participants WHERE meeting_id=?", (mid,))
         c.executemany("INSERT INTO meeting_participants VALUES (?,?)", [(mid, i) for i in participants])
     return _back(mid)

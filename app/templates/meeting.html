@@ -8,6 +8,7 @@
     <h1>{{ m.title or notes.title or '제목 없는 미팅' }}</h1>
     <div class="mmeta">
       {% for p in parts %}<span class="chip">{{ p.name }}</span>{% endfor %}
+      {% for g in guests %}<span class="chip guest">{{ g }}</span>{% endfor %}
       {% if m.duration %}<span class="muted">녹음 {{ m.duration|mins }}</span>{% endif %}
       {% if m.memo %}<span class="muted">· {{ m.memo }}</span>{% endif %}
     </div>
@@ -119,6 +120,8 @@
       <label class="pickchip"><input type="checkbox" name="participants" value="{{ s.id }}" {{ 'checked' if s.id in pids }}><span>{{ s.name }}</span></label>
       {% endfor %}
     </div>
+    <label class="lbl">그 외 참석자 <span class="small muted">(쉼표로 구분 · 웹 열람 권한은 없어요)</span></label>
+    <input name="guests" value="{{ guests|join(', ') }}" placeholder="예: 김은우 교수님, 외부 연구원">
     <div class="row-end"><button type="button" class="btn" onclick="this.closest('dialog').close()">취소</button><button class="btn primary">저장</button></div>
   </form>
 </dialog>

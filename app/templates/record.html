@@ -11,6 +11,8 @@
       <label class="pickchip"><input type="checkbox" name="p" value="{{ s.id }}" {{ 'checked' if preselect == s.id }}><span>{{ s.name }}</span></label>
       {% endfor %}
     </div>
+    <label class="lbl" for="guests">그 외 참석자 <span class="muted small">(선택 · 쉼표로 구분, 예: 김은우 교수님, 이종민 교수님)</span></label>
+    <input id="guests" placeholder="학생이 아닌 참석자 이름">
     {% else %}
     <input type="hidden" name="p" value="{{ me.id }}">
     {% endif %}

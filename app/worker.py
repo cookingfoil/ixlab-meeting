@@ -21,11 +21,15 @@ def _members_for(mid: int) -> list[dict]:
     for u in db.users():
         if u["role"] == "prof":
             people[u["id"]] = u
-    return [
+    members = [
         {"id": u["id"], "name": u["name"], "role": "지도교수" if u["role"] == "prof" else "대학원생",
          "aliases": [a.strip() for a in u["aliases"].split(",") if a.strip()]}
         for u in people.values()
     ]
+    taken = {m["name"] for m in members}
+    members += [{"id": None, "name": g, "role": "외부 참석자", "aliases": []}
+                for g in db.guests_of(db.meeting(mid)) if g not in taken]
+    return members
 
 
 def _resolve(name: str, members: list[dict]) -> int | None:
@@ -63,7 +67,10 @@ def run_summary(mid: int) -> None:
     with db.tx() as c:
         c.execute("DELETE FROM todos WHERE meeting_id=? AND done=0", (mid,))  # 다시 요약하면 미완료 to-do는 교체
         done_tasks = {r[0] for r in c.execute("SELECT task FROM todos WHERE meeting_id=? AND done=1", (mid,))}
+        guest_names = {m["name"] for m in members if m["id"] is None}
         for t in todos:
+            if t["assignee"] in guest_names:  # 멤버가 아닌 참석자의 할 일: 이름을 할 일 앞에 남김
+                t["task"] = f"[{t['assignee']}] {t['task']}"
             if t["task"] in done_tasks:  # 이미 완료 체크한 일은 다시 만들지 않기
                 continue
             c.execute(

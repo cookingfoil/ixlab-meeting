@@ -43,6 +43,7 @@
     <div class="mtitle">{{ m.title or (m.memo if m.memo else '제목 없는 미팅') }}</div>
     <div class="mmeta">
       {% if parts %}{% for p in parts %}<span class="chip">{{ p.name }}</span>{% endfor %}{% endif %}
+      {% for g in (m.guests or '').split(',') if g.strip() %}<span class="chip guest">{{ g.strip() }}</span>{% endfor %}
       {% if m.duration %}<span class="muted">{{ m.duration|mins }}</span>{% endif %}
     </div>
   </div>

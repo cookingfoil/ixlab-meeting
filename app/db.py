@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -39,7 +40,8 @@ CREATE TABLE IF NOT EXISTS meetings (
   transcript TEXT,
   notes TEXT,                      -- JSON: title, summary[], decisions[], open_questions[], next_meeting
   error TEXT,
-  notified INTEGER NOT NULL DEFAULT 0
+  notified INTEGER NOT NULL DEFAULT 0,
+  guests TEXT NOT NULL DEFAULT ''   -- 멤버가 아닌 참석자 이름, 쉼표로 구분
 );
 CREATE TABLE IF NOT EXISTS meeting_participants (
   meeting_id INTEGER REFERENCES meetings(id) ON DELETE CASCADE,
@@ -134,11 +136,36 @@ TODO_COLUMNS = {
 }
 
 
+MEETING_COLUMNS = {
+    "guests": "TEXT NOT NULL DEFAULT ''",            # 멤버가 아닌 참석자 이름 (쉼표 구분)
+}
+
+
 def _migrate(c) -> None:
-    have = {r[1] for r in c.execute("PRAGMA table_info(todos)")}
-    for col, decl in TODO_COLUMNS.items():
-        if col not in have:
-            c.execute(f"ALTER TABLE todos ADD COLUMN {col} {decl}")
+    for table, cols in (("todos", TODO_COLUMNS), ("meetings", MEETING_COLUMNS)):
+        have = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+        for col, decl in cols.items():
+            if col not in have:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+
+def clean_guests(text: str) -> str:
+    """'김교수, 이박사\n외부 연구원' → '김교수, 이박사, 외부 연구원' (중복·빈칸 제거)"""
+    names: list[str] = []
+    for n in re.split(r"[,\n、，]", text or ""):
+        n = n.strip()
+        if n and n not in names:
+            names.append(n[:40])
+    return ", ".join(names[:30])
+
+
+def guests_of(m) -> list[str]:
+    return [n.strip() for n in (m["guests"] or "").split(",") if n.strip()] if m else []
+
+
+def attendee_names(mid: int) -> list[str]:
+    """멤버 참석자 + 자유 입력 참석자 이름."""
+    return [p["name"] for p in participants(mid)] + guests_of(meeting(mid))
 
 
 def now() -> str:
