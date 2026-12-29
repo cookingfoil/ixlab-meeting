@@ -5,14 +5,14 @@
   <div class="setup" id="setup">
     <h1>미팅 녹음</h1>
     {% if me.role == 'prof' %}
-    <label class="lbl">참석 학생</label>
+    <label class="lbl">참석자</label>
     <div class="pick">
-      {% for s in students %}
+      {% for s in members %}
       <label class="pickchip"><input type="checkbox" name="p" value="{{ s.id }}" {{ 'checked' if preselect == s.id }}><span>{{ s.name }}</span></label>
       {% endfor %}
     </div>
-    <label class="lbl" for="guests">그 외 참석자 <span class="muted small">(선택 · 쉼표로 구분, 예: 김은우 교수님, 이종민 교수님)</span></label>
-    <input id="guests" placeholder="학생이 아닌 참석자 이름">
+    <label class="lbl" for="guests">그 외 참석자 <span class="muted small">(멤버가 아닌 사람 · 쉼표로 구분, 예: 김은우 교수님, 외부 연구원)</span></label>
+    <input id="guests" placeholder="이름 직접 입력">
     {% else %}
     <input type="hidden" name="p" value="{{ me.id }}">
     {% endif %}
@@ -42,4 +42,4 @@
 </div>
 <p class="small muted center">휴대폰으로 녹음할 때는 화면을 켜 둔 채로 두세요. 화면이 꺼지면 브라우저가 녹음을 멈출 수 있어요.</p>
 {% endblock %}
-{% block scripts %}<script src="/static/recorder.js"></script>{% endblock %}
+{% block scripts %}<script src="/static/recorder.js?v={{ static_v }}"></script>{% endblock %}

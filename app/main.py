@@ -34,6 +34,8 @@ app.include_router(bot_router)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 tpl = Jinja2Templates(directory=HERE / "templates")
 tpl.env.globals["lab_name"] = CFG.get("lab_name", "IXLab")
+# 정적 파일이 바뀌면 브라우저가 옛 JS/CSS를 쓰지 않도록 URL에 버전을 붙임
+tpl.env.globals["static_v"] = str(int(max(p.stat().st_mtime for p in (HERE / "static").iterdir())))
 
 STATUS_KO = {"recording": "녹음 중", "queued": "대기 중", "transcribing": "받아쓰는 중", "summarizing": "정리 중",
              "resummarize": "다시 정리 중", "done": "완료", "error": "오류"}
@@ -181,7 +183,7 @@ def meetings_list(request: Request, q: str = "", student: int | None = None, u=D
 
 @app.get("/meetings/new", response_class=HTMLResponse)
 def meeting_new(request: Request, student: int | None = None, u=Depends(current_user)):
-    return render(request, "record.html", u, students=db.students(), preselect=student)
+    return render(request, "record.html", u, members=db.users(), preselect=student)
 
 
 @app.get("/meetings/{mid}", response_class=HTMLResponse)
@@ -197,7 +199,7 @@ def meeting_detail(request: Request, mid: int, u=Depends(current_user)):
             transcript.append({"t": int(h or 0) * 3600 + int(mi) * 60 + int(s), "label": line[1:line.index("]")], "text": text})
     parts = db.participants(mid)
     return render(request, "meeting.html", u, m=m, notes=db.notes_of(m), todos=db.todos_for_meeting(mid),
-                  parts=parts, guests=db.guests_of(m), transcript=transcript, assignable=_assignable(mid), students=db.students(),
+                  parts=parts, guests=db.guests_of(m), transcript=transcript, assignable=_assignable(mid), members=db.users(),
                   can_edit=u["role"] == "prof", can_finalize=(u["role"] == "prof" or m["created_by"] == u["id"]))
 
 

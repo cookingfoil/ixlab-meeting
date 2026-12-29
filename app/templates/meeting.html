@@ -116,7 +116,7 @@
     <p class="small muted">학생은 자기가 참석한 미팅만 볼 수 있어요.</p>
     {% set pids = parts|map(attribute='id')|list %}
     <div class="pick" id="partPick">
-      {% for s in students %}
+      {% for s in members %}
       <label class="pickchip"><input type="checkbox" name="participants" value="{{ s.id }}" {{ 'checked' if s.id in pids }}><span>{{ s.name }}</span></label>
       {% endfor %}
     </div>
